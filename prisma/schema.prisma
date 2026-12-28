@@ -1,0 +1,239 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  WAITING
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  CHECK
+  OTHER
+}
+
+enum CertificateKind {
+  REST
+  FITNESS
+  SCHOOL
+  REFERRAL
+  OTHER
+}
+
+enum PaymentKind {
+  PAYMENT
+  REFUND
+}
+
+model Patient {
+  id           String           @id @default(cuid())
+  firstName    String
+  lastName     String
+  dateOfBirth  DateTime?
+  phone        String
+  cin               String?          @unique
+  address           String?
+  notes             String?
+  bloodType         String?
+  allergies         String?
+  chronicConditions String?
+  medications       String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  appointments      Appointment[]
+  programs          SessionProgram[]
+  sessions          Session[]
+  payments          Payment[]
+  vitals            Vital[]
+  consultations     Consultation[]
+  certificates      Certificate[]
+
+  @@index([lastName, firstName])
+  @@index([phone])
+}
+
+/// Programme de séances d'un patient. Le prix est copié sur chaque séance
+/// afin de conserver le tarif historique.
+model SessionProgram {
+  id              String    @id @default(cuid())
+  patientId       String
+  patient         Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  totalSessions   Int
+  pricePerSession Int
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  sessions        Session[]
+
+  @@index([patientId])
+}
+
+model Session {
+  id            String          @id @default(cuid())
+  patientId     String
+  patient       Patient         @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  programId     String?
+  program       SessionProgram? @relation(fields: [programId], references: [id], onDelete: SetNull)
+  sessionNumber Int
+  date          DateTime?
+  status        SessionStatus   @default(SCHEDULED)
+  price         Int
+  paid          Boolean         @default(false)
+  notes         String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  payments      Payment[]
+
+  @@index([patientId])
+  @@index([programId])
+  @@index([status])
+  @@index([date])
+}
+
+model Appointment {
+  id        String            @id @default(cuid())
+  patientId String
+  patient   Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  date      DateTime
+  startTime String
+  endTime   String
+  status    AppointmentStatus @default(SCHEDULED)
+  notes     String?
+  arrivedAt DateTime?
+  calledAt  DateTime?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([patientId])
+  @@index([date])
+  @@index([status])
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  patientId     String
+  patient       Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  sessionId     String?
+  session       Session?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  amount        Int
+  paymentDate   DateTime
+  paymentMethod PaymentMethod
+  kind          PaymentKind   @default(PAYMENT)
+  reversesId    String?
+  notes         String?
+  createdAt     DateTime      @default(now())
+  events        PaymentEvent[]
+
+  @@index([patientId])
+  @@index([sessionId])
+  @@index([paymentDate])
+  @@index([reversesId])
+}
+
+model PaymentEvent {
+  id        String   @id @default(cuid())
+  paymentId String
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  patientId String
+  action    String
+  detail    String
+  createdAt DateTime @default(now())
+
+  @@index([paymentId])
+}
+
+model Vital {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  recordedAt  DateTime @default(now())
+  systolic    Int?
+  diastolic   Int?
+  heartRate   Int?
+  weightKg    Float?
+  heightCm    Float?
+  temperature Float?
+  spo2        Int?
+  createdAt   DateTime @default(now())
+
+  @@index([patientId])
+}
+
+model Consultation {
+  id           String        @id @default(cuid())
+  patientId    String
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultedAt  DateTime
+  reason       String?
+  anamnesis    String?
+  diagnosis    String?
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  prescription Prescription?
+
+  @@index([patientId])
+  @@index([consultedAt])
+}
+
+model Prescription {
+  id             String             @id @default(cuid())
+  consultationId String             @unique
+  consultation   Consultation       @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime           @default(now())
+  lines          PrescriptionLine[]
+}
+
+model PrescriptionLine {
+  id             String       @id @default(cuid())
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  sortOrder      Int
+  medication     String
+  dosage         String
+  frequency      String
+  duration       String
+  instructions   String?
+
+  @@index([prescriptionId])
+}
+
+model Certificate {
+  id        String          @id @default(cuid())
+  patientId String
+  patient   Patient         @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  kind      CertificateKind
+  body      String
+  issuedAt  DateTime
+  createdAt DateTime        @default(now())
+
+  @@index([patientId])
+}
+
+model ClinicProfile {
+  id          String  @id
+  name        String
+  specialty   String?
+  doctorName  String?
+  address     String?
+  phone       String?
+  taxId       String?
+  footerNote  String?
+}
